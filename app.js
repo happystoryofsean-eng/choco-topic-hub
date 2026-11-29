@@ -425,6 +425,16 @@
     (topic.items || []).forEach(function (it) {
       lines.push('- [' + it.date + '] ' + it.title + ' :: ' + it.body);
     });
+    if (topic.archives && topic.archives.length) {
+      lines.push('[지난 대화 자료]');
+      topic.archives.forEach(function (a) {
+        lines.push('- [' + a.date + '] ' + a.title + ' :: ' + (a.summary || ''));
+        if (a.links && a.links.length) {
+          lines.push('  링크: ' + a.links.map(function (l) { return l.label + ' ' + l.url; }).join(' / '));
+        }
+        if (a.body) lines.push('  ' + String(a.body).replace(/\n/g, ' / '));
+      });
+    }
     var memos = memosFor(topic.id);
     if (memos.length) {
       lines.push('[내가 남긴 메모]');
@@ -651,7 +661,7 @@
       var c = el('button', 'chip' + (state.filter === t.id ? ' on' : ''));
       c.type = 'button';
       c.appendChild(document.createTextNode(t.emoji + ' ' + t.name));
-      c.appendChild(el('span', 'count', String((t.items || []).length + memosFor(t.id).length)));
+      c.appendChild(el('span', 'count', String((t.items || []).length + (t.archives || []).length + memosFor(t.id).length)));
       c.addEventListener('click', function () { state.filter = t.id; state.query = ''; $('search').value = ''; $('search-clear').hidden = true; renderChips(); renderMain(); });
       nav.appendChild(c);
     });
@@ -707,6 +717,231 @@
     acts.appendChild(del);
 
     card.appendChild(acts);
+    return card;
+  }
+
+  /* ── 아카이브(지난 대화 자료) ─────────────────────────────── */
+  function archiveLinks(a) {
+    var wrap = el('div', 'arch-links');
+    (a.links || []).forEach(function (l) {
+      var link = document.createElement('a');
+      link.className = 'arch-link';
+      link.href = l.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.appendChild(document.createTextNode(l.label || l.url));
+      link.appendChild(el('span', 'arch-link-go', '↗'));
+      wrap.appendChild(link);
+    });
+    return wrap;
+  }
+
+  /* 아주 작은 마크다운: 문단, "- " 목록, "### " 소제목, | 파이프 | 표 | */
+  function archiveBody(text) {
+    var box = el('div', 'arch-text');
+    var lines = String(text || '').split('\n');
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (!line.trim()) { i++; continue; }
+
+      if (/^###\s+/.test(line)) {
+        box.appendChild(el('h4', 'arch-h', line.replace(/^###\s+/, '')));
+        i++;
+        continue;
+      }
+
+      if (/^\s*[-•]\s+/.test(line)) {
+        var ul = el('ul', 'arch-ul');
+        while (i < lines.length && /^\s*[-•]\s+/.test(lines[i])) {
+          ul.appendChild(el('li', '', lines[i].replace(/^\s*[-•]\s+/, '')));
+          i++;
+        }
+        box.appendChild(ul);
+        continue;
+      }
+
+      if (/^\s*\|/.test(line)) {
+        var rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])) {
+          rows.push(lines[i].trim());
+          i++;
+        }
+        box.appendChild(archiveTable(rows));
+        continue;
+      }
+
+      var para = [];
+      while (i < lines.length && lines[i].trim() &&
+             !/^###\s+/.test(lines[i]) && !/^\s*[-•]\s+/.test(lines[i]) && !/^\s*\|/.test(lines[i])) {
+        para.push(lines[i]);
+        i++;
+      }
+      box.appendChild(el('p', 'arch-p', para.join('\n')));
+    }
+    return box;
+  }
+
+  function splitRow(row) {
+    var s = row.replace(/^\s*\|/, '').replace(/\|\s*$/, '');
+    return s.split('|').map(function (c) { return c.trim(); });
+  }
+
+  function archiveTable(rows) {
+    var wrap = el('div', 'arch-table-wrap');
+    var table = el('table', 'arch-table');
+    var bodyStart = 0;
+    if (rows.length >= 2 && /^[\s|:\-]+$/.test(rows[1])) {
+      var thead = el('thead');
+      var trh = el('tr');
+      splitRow(rows[0]).forEach(function (c) { trh.appendChild(el('th', '', c)); });
+      thead.appendChild(trh);
+      table.appendChild(thead);
+      bodyStart = 2;
+    }
+    var tbody = el('tbody');
+    for (var r = bodyStart; r < rows.length; r++) {
+      var tr = el('tr');
+      splitRow(rows[r]).forEach(function (c) { tr.appendChild(el('td', '', c)); });
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+  function archivePlainText(a) {
+    var out = [a.date ? fmtDate(a.date) + ' · ' + a.title : a.title];
+    if (a.summary) out.push(a.summary);
+    (a.links || []).forEach(function (l) { out.push('- ' + l.label + ': ' + l.url); });
+    if (a.body) out.push('', a.body);
+    return out.join('\n');
+  }
+
+  function archiveNode(a, topicLabel) {
+    var card = el('article', 'arch');
+    var head = el('div', 'arch-head');
+    head.setAttribute('role', 'button');
+    head.setAttribute('tabindex', '0');
+    head.setAttribute('aria-expanded', 'false');
+
+    var meta = el('div', 'arch-meta');
+    if (a.date) meta.appendChild(el('span', 'arch-date', fmtDate(a.date)));
+    if (topicLabel) meta.appendChild(el('span', 'arch-topic', topicLabel));
+    if (a.links && a.links.length) meta.appendChild(el('span', 'arch-badge', '링크 ' + a.links.length));
+    head.appendChild(meta);
+    head.appendChild(el('h3', 'arch-title', a.title || ''));
+    if (a.summary) head.appendChild(el('p', 'arch-sum', a.summary));
+    head.appendChild(el('span', 'arch-caret', '⌄'));
+    card.appendChild(head);
+
+    var body = el('div', 'arch-body');
+    body.hidden = true;
+    if (a.links && a.links.length) body.appendChild(archiveLinks(a));
+    if (a.body) body.appendChild(archiveBody(a.body));
+    var acts = el('div', 'arch-actions');
+    var cp = el('button', 'btn', '이 자료 복사');
+    cp.type = 'button';
+    cp.addEventListener('click', function () { copyText(archivePlainText(a)); });
+    acts.appendChild(cp);
+    body.appendChild(acts);
+    card.appendChild(body);
+
+    head.addEventListener('click', function () {
+      var open = body.hidden;
+      body.hidden = !open;
+      card.classList.toggle('open', open);
+      head.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    head.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        head.click();
+      }
+    });
+    return card;
+  }
+
+  function archiveSection(topic) {
+    var list = topic.archives || [];
+    var frag = document.createDocumentFragment();
+    frag.appendChild(sectionHead('📚 지난 대화 자료 · 링크', list.length ? list.length + '개 · 눌러서 펼치기' : ''));
+    if (!list.length) {
+      frag.appendChild(el('div', 'empty', '아직 모아 둔 지난 자료가 없습니다.'));
+      return frag;
+    }
+    list.forEach(function (a) { frag.appendChild(archiveNode(a, null)); });
+    return frag;
+  }
+
+  /* ── AI 앱 바로 열기 ─────────────────────────────────────── */
+  var AI_APPS = [
+    { key: 'chatgpt', label: 'ChatGPT 앱', scheme: 'chatgpt://', web: 'https://chatgpt.com', cls: 'app-chatgpt' },
+    { key: 'claude', label: 'Claude 앱', scheme: 'claude://', web: 'https://claude.ai', cls: 'app-claude' },
+    { key: 'gemini', label: 'Gemini 앱', scheme: 'googlegemini://', web: 'https://gemini.google.com', cls: 'app-gemini' }
+  ];
+  function copySync(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function aiAppCard(topic) {
+    var card = el('section', 'app-card');
+    var head = el('div', 'app-head');
+    head.appendChild(el('h3', 'app-title', '이 주제로 AI 앱에 물어보기'));
+    head.appendChild(el('span', 'ai-badge', '질문은 선택'));
+    card.appendChild(head);
+
+    var q = el('textarea', 'textarea app-q');
+    q.id = 'app-q-' + topic.id;
+    q.rows = 2;
+    q.placeholder = '질문을 적으면 함께 복사됩니다 (비워도 됩니다) — 예: 다음에 뭘 먼저 해야 해?';
+    q.value = state.aiQuestion[topic.id] || '';
+    q.addEventListener('input', function () { state.aiQuestion[topic.id] = q.value; });
+    card.appendChild(q);
+
+    var btns = el('div', 'app-btns');
+    AI_APPS.forEach(function (app) {
+      var b = el('button', 'app-btn ' + app.cls);
+      b.type = 'button';
+      b.appendChild(el('span', 'app-btn-name', app.label));
+      b.appendChild(el('span', 'app-btn-sub', '열기'));
+      b.addEventListener('click', function () {
+        var text = buildPrompt(topic, (q.value || '').trim());
+        var ok = copySync(text);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        }
+        toast(ok ? '복사했어요. 앱에서 붙여넣으세요.' : '앱에서 길게 눌러 붙여넣으세요.');
+        setTimeout(function () { window.location.href = app.scheme; }, 450);
+      });
+      btns.appendChild(b);
+    });
+    card.appendChild(btns);
+
+    card.appendChild(el('p', 'app-hint', '버튼을 누르면 이 주제의 요약·할 일·지난 자료·내 메모와 질문이 복사되고 해당 앱이 열립니다.'));
+
+    var fb = el('div', 'app-fallback');
+    fb.appendChild(el('span', 'app-fallback-label', '앱이 안 열리면 웹으로:'));
+    AI_APPS.forEach(function (app) {
+      var a = document.createElement('a');
+      a.href = app.web;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = app.label.replace(' 앱', '');
+      fb.appendChild(a);
+    });
+    card.appendChild(fb);
     return card;
   }
 
@@ -867,7 +1102,18 @@
       frag.appendChild(card);
     }
 
-    frag.appendChild(aiCard(topic));
+    frag.appendChild(aiAppCard(topic));
+
+    frag.appendChild(archiveSection(topic));
+
+    var adv = document.createElement('details');
+    adv.className = 'adv';
+    var advSum = document.createElement('summary');
+    advSum.className = 'adv-sum';
+    advSum.textContent = '고급 · API 키로 바로 묻기 (Gemini · ChatGPT · Claude)';
+    adv.appendChild(advSum);
+    adv.appendChild(aiCard(topic));
+    frag.appendChild(adv);
 
     frag.appendChild(sectionHead('항목', (topic.items || []).length + '개'));
     if (!topic.items || !topic.items.length) {
@@ -897,8 +1143,12 @@
     hero.appendChild(el('div', 'hero-date', todayLine()));
     hero.appendChild(el('h2', 'hero-title', '오늘의 허브'));
     var itemCount = 0;
-    state.topics.forEach(function (t) { itemCount += (t.items || []).length; });
-    hero.appendChild(el('p', 'hero-sub', '주제 ' + state.topics.length + '개 · 항목 ' + itemCount + '개 · 내 메모 ' + state.memos.length + '개'));
+    var archCount = 0;
+    state.topics.forEach(function (t) {
+      itemCount += (t.items || []).length;
+      archCount += (t.archives || []).length;
+    });
+    hero.appendChild(el('p', 'hero-sub', '주제 ' + state.topics.length + '개 · 항목 ' + itemCount + '개 · 지난 자료 ' + archCount + '개 · 내 메모 ' + state.memos.length + '개'));
     frag.appendChild(hero);
 
     frag.appendChild(sectionHead('주제', '눌러서 펼치기'));
@@ -909,8 +1159,8 @@
       card.appendChild(el('div', 'topic-emoji', t.emoji));
       card.appendChild(el('div', 'topic-name', t.name));
       card.appendChild(el('div', 'topic-sub', t.subtitle || ''));
-      var n = (t.items || []).length + memosFor(t.id).length;
-      card.appendChild(el('div', 'topic-foot', n + '개 항목 · 메모 ' + memosFor(t.id).length));
+      var n = (t.items || []).length + (t.archives || []).length + memosFor(t.id).length;
+      card.appendChild(el('div', 'topic-foot', n + '개 항목 · 자료 ' + (t.archives || []).length + ' · 메모 ' + memosFor(t.id).length));
       card.addEventListener('click', function () {
         state.filter = t.id;
         state.query = '';
@@ -947,6 +1197,17 @@
       hits += matched.length;
       frag.appendChild(el('div', 'section-meta', t.emoji + ' ' + t.name));
       matched.forEach(function (it) { frag.appendChild(itemNode(it)); });
+    });
+
+    state.topics.forEach(function (t) {
+      var archHits = (t.archives || []).filter(function (a) {
+        var links = (a.links || []).map(function (l) { return (l.label || '') + ' ' + (l.url || ''); }).join(' ');
+        return ((a.title || '') + ' ' + (a.summary || '') + ' ' + (a.body || '') + ' ' + (a.date || '') + ' ' + links).toLowerCase().indexOf(needle) >= 0;
+      });
+      if (!archHits.length) return;
+      hits += archHits.length;
+      frag.appendChild(el('div', 'section-meta', '📚 ' + t.emoji + ' ' + t.name + ' · 지난 자료'));
+      archHits.forEach(function (a) { frag.appendChild(archiveNode(a, t.emoji + ' ' + t.name)); });
     });
 
     var memoHits = state.memos.filter(function (m) { return m.text.toLowerCase().indexOf(needle) >= 0; });

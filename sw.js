@@ -1,5 +1,5 @@
 /* Service worker: app shell offline, encrypted data network-first. */
-var CACHE = 'choco-hub-v1';
+var CACHE = 'choco-hub-v2';
 var SHELL = [
   './',
   'index.html',

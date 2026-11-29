@@ -884,14 +884,21 @@
     var ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
+    ta.contentEditable = 'true';
     ta.style.position = 'fixed';
     ta.style.top = '-1000px';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, text.length);
     var ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    try {
+      var range = document.createRange();
+      range.selectNodeContents(ta);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch (e) { ok = false; }
     document.body.removeChild(ta);
     return ok;
   }
@@ -923,7 +930,8 @@
           navigator.clipboard.writeText(text).catch(function () {});
         }
         toast(ok ? '복사했어요. 앱에서 붙여넣으세요.' : '앱에서 길게 눌러 붙여넣으세요.');
-        setTimeout(function () { window.location.href = app.scheme; }, 450);
+        /* iOS PWA에서는 사용자 제스처 안에서 바로 넘겨야 앱이 열린다. 열리지 않으면 아래 웹 링크로. */
+        window.location.href = app.scheme;
       });
       btns.appendChild(b);
     });

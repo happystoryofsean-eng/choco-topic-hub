@@ -1,0 +1,21 @@
+{
+  "name": "초코 주제별 허브",
+  "short_name": "초코 허브",
+  "description": "주제별로 모아 보고 새 메모를 남기는 개인 허브. 암호화된 데이터는 패스코드로만 열립니다.",
+  "id": "/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#F5F6FA",
+  "theme_color": "#5B6BFF",
+  "lang": "ko",
+  "dir": "ltr",
+  "categories": ["productivity", "lifestyle"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

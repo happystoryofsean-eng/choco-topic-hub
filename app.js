@@ -9,12 +9,17 @@
   var LS_SETTINGS = 'chocoHub.settings.v1';
   var LS_CHECKS = 'chocoHub.checks.v1';
 
+  /* Gemini 기본 모델. 2.5-flash는 신규 사용자에게 닫혔고(v1beta 404), 이후 3.8-flash를 거쳐 4-neon으로 올렸다. */
+  var GEMINI_DEFAULT_MODEL = 'gemini-4-neon';
+  /* 은퇴한 모델 이름 → 최신 기본 모델로 자동 마이그레이션 */
+  var GEMINI_RETIRED_MODELS = { 'gemini-2.5-flash': true, 'gemini-3.8-flash': true };
+
   var DEFAULT_SETTINGS = {
     github: { owner: '', repo: '', token: '', branch: 'main', auto: false },
     ai: {
       provider: 'gemini',
       geminiKey: '', openaiKey: '', anthropicKey: '',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: GEMINI_DEFAULT_MODEL,
       openaiModel: 'gpt-4o-mini',
       anthropicModel: 'claude-sonnet-4-5'
     }
@@ -54,6 +59,13 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
   function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
+  /* 저장된 모델 이름을 정리한다: 'models/' 접두사 제거, 은퇴 모델은 최신 기본 모델로 승격. */
+  function normalizeGeminiModel(model) {
+    var v = String(model === undefined || model === null ? '' : model).trim();
+    if (v.indexOf('models/') === 0) v = v.slice('models/'.length).trim();
+    if (!v) return GEMINI_DEFAULT_MODEL;
+    return GEMINI_RETIRED_MODELS[v] ? GEMINI_DEFAULT_MODEL : v;
+  }
   function mergeSettings(saved) {
     var base = clone(DEFAULT_SETTINGS);
     if (!saved) return base;
@@ -251,6 +263,14 @@
   /* ── settings ─────────────────────────────────────────────── */
   function loadSettings() {
     state.settings = mergeSettings(readJSON(LS_SETTINGS, null));
+    // 예전 기본값(gemini-2.5-flash, gemini-3.8-flash)이 남아 있으면 새 기본 모델로 올려 저장한다.
+    // 설정을 직접 고치지 않고 새로고침만 해도 바로 동작하게 하기 위함.
+    var savedModel = state.settings.ai.geminiModel;
+    var model = normalizeGeminiModel(savedModel);
+    if (model !== savedModel) {
+      state.settings.ai.geminiModel = model;
+      persistSettings();
+    }
     state.memos = readJSON(LS_MEMOS, []);
     state.checks = readJSON(LS_CHECKS, {});
   }
@@ -279,7 +299,7 @@
     s.ai.geminiKey = $('key-gemini').value.trim();
     s.ai.openaiKey = $('key-openai').value.trim();
     s.ai.anthropicKey = $('key-anthropic').value.trim();
-    s.ai.geminiModel = $('model-gemini').value.trim() || DEFAULT_SETTINGS.ai.geminiModel;
+    s.ai.geminiModel = normalizeGeminiModel($('model-gemini').value);
     s.ai.openaiModel = $('model-openai').value.trim() || DEFAULT_SETTINGS.ai.openaiModel;
     s.ai.anthropicModel = $('model-anthropic').value.trim() || DEFAULT_SETTINGS.ai.anthropicModel;
     s.github.owner = $('gh-owner').value.trim();
@@ -425,7 +445,7 @@
   }
   function callGemini(system, user, key, model) {
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/'
-      + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(key);
+      + encodeURIComponent(normalizeGeminiModel(model)) + ':generateContent?key=' + encodeURIComponent(key);
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

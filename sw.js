@@ -1,6 +1,6 @@
 /* Service worker: network-first for the app shell, offline fallback to cache.
    Data (encrypted) is network-first too, so a fresh copy wins when online. */
-var CACHE = 'choco-hub-v3';
+var CACHE = 'choco-hub-v4';
 var SHELL = [
   './',
   'index.html',

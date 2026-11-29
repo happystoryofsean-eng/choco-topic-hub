@@ -1,5 +1,6 @@
-/* Service worker: app shell offline, encrypted data network-first. */
-var CACHE = 'choco-hub-v2';
+/* Service worker: network-first for the app shell, offline fallback to cache.
+   Data (encrypted) is network-first too, so a fresh copy wins when online. */
+var CACHE = 'choco-hub-v3';
 var SHELL = [
   './',
   'index.html',
@@ -16,7 +17,7 @@ var SHELL = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(SHELL);
+      return cache.addAll(SHELL.map(function (url) { return new Request(url, { cache: 'reload' }); }));
     }).then(function () { return self.skipWaiting(); })
   );
 });
@@ -32,22 +33,31 @@ self.addEventListener('activate', function (event) {
   );
 });
 
+function putInCache(req, res) {
+  if (res && res.status === 200 && res.type === 'basic') {
+    var copy = res.clone();
+    caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
+  }
+  return res;
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  var isDoc = req.mode === 'navigate' || url.pathname.slice(-1) === '/' || url.pathname.indexOf('.html') >= 0;
   var isData = url.pathname.indexOf('data.enc.json') >= 0;
 
-  if (isData) {
+  if (isDoc || isData || url.pathname.indexOf('styles.css') >= 0 || url.pathname.indexOf('app.js') >= 0) {
     event.respondWith(
-      fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
-        return res;
+      fetch(req, { cache: 'no-cache' }).then(function (res) {
+        return putInCache(req, res);
       }).catch(function () {
-        return caches.match(req, { ignoreSearch: true });
+        return caches.match(req, { ignoreSearch: true }).then(function (hit) {
+          return hit || caches.match('index.html');
+        });
       })
     );
     return;
@@ -56,15 +66,7 @@ self.addEventListener('fetch', function (event) {
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then(function (hit) {
       if (hit) return hit;
-      return fetch(req).then(function (res) {
-        if (res && res.status === 200 && res.type === 'basic') {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
-        }
-        return res;
-      }).catch(function () {
-        return caches.match('index.html');
-      });
+      return fetch(req).then(function (res) { return putInCache(req, res); });
     })
   );
 });

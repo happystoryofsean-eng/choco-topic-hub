@@ -497,7 +497,8 @@
 
     var price = el('div', 'q-price');
     price.appendChild(document.createTextNode(fmtPrice(q)));
-    price.appendChild(el('small', '', q.currency === 'KRW' ? '원' : (q.currency === 'USD' ? 'USD' : (q.currency || ''))));
+    var unit = q.currency === 'KRW' ? '원' : (q.currency || '');
+    if (unit) price.appendChild(el('small', '', ' ' + unit));
     card.appendChild(price);
 
     var delta = el('div', 'q-delta ' + (up ? 'up' : down ? 'down' : 'flat'));
@@ -572,11 +573,14 @@
     var strong = el('strong', '', '±' + ALERT_PCT + '% 변동 종목 ' + list.length + '개');
     body.appendChild(strong);
     var items = el('div', 'alert-items');
-    list.forEach(function (x) {
+    list.slice(0, 6).forEach(function (x) {
       var chip = el('span', 'alert-chip ' + (x.pct > 0 ? 'up' : 'down'),
         (x.pct > 0 ? '🔥 ' : '❄️ ') + x.name + ' ' + fmtPct(x.pct));
       items.appendChild(chip);
     });
+    if (list.length > 6) {
+      items.appendChild(el('span', 'alert-chip', '+' + (list.length - 6) + '개 더'));
+    }
     body.appendChild(items);
     bar.appendChild(body);
   }
@@ -641,7 +645,10 @@
     }).catch(function (err) {
       renderWeather();
       if (announce) toast('날씨를 불러오지 못했어요: ' + String(err && err.message || err));
-    }).then(function () { state.busy.weather = false; });
+    }).then(function () {
+      state.busy.weather = false;
+      renderWeather();
+    });
   }
 
   function renderWeather() {

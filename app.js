@@ -619,6 +619,7 @@
     var lat = w.lat || 36.7853;
     var lon = w.lon || 127.5815;
     state.busy.weather = true;
+    renderWeather();
     var forecastUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon
       + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m'
       + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code'

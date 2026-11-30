@@ -288,26 +288,135 @@
     }).catch(function () { setStatus('gh-status', '네트워크 오류로 확인하지 못했어요.', 'err'); });
   }
 
-  /* ── 시세 ────────────────────────────────────────────────── */
+  /* ── 시세 ──────────────────────────────────────────────────── */
+  /* 실시간 직접 조회: 공개 시세(Yahoo)를 r.jina.ai 리더(ACAO 허용)를 거쳐 한 번에 받아온다.
+     브라우저가 Yahoo를 직접 부르면 CORS로 막히기 때문에, 실패하면 quotes.json(정적 파일)으로 넘어간다.
+     보내는 정보는 종목 티커뿐이다(개인정보 없음). */
+  var LIVE_PROXY = 'https://r.jina.ai/https://query1.finance.yahoo.com/v8/finance/spark';
+
+  function allSymbols() {
+    return watchlist('us').concat(watchlist('kr')).map(function (x) { return x.symbol; });
+  }
+
+  function parseSparkText(text) {
+    var marker = 'Markdown Content:';
+    var i = text.indexOf(marker);
+    var body = i >= 0 ? text.slice(i + marker.length) : text;
+    body = body.trim();
+    var start = body.indexOf('{');
+    if (start < 0) throw new Error('시세 응답 형식이 달라졌어요.');
+    return JSON.parse(body.slice(start));
+  }
+
+  function fetchLiveQuotes() {
+    var url = LIVE_PROXY + '?symbols=' + allSymbols().join(',') + '&range=1d&interval=1d';
+    return fetch(url, { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (text) {
+        var data = parseSparkText(text);
+        var out = {};
+        Object.keys(data || {}).forEach(function (symbol) {
+          var row = data[symbol] || {};
+          var stamps = row.timestamp || [];
+          var price = num(row.fulldayPrice);
+          if (price === null && row.close && row.close.length) price = num(row.close[row.close.length - 1]);
+          if (price === null) return;
+          var prev = num(row.chartPreviousClose);
+          var change = num(row.fulldayChange);
+          var pct = num(row.fulldayChangePercent);
+          if (change === null && prev) change = price - prev;
+          if (pct === null && prev) pct = (price - prev) / prev * 100;
+          out[symbol] = {
+            price: price,
+            prevClose: prev,
+            change: change,
+            pct: pct,
+            currency: /\.(KS|KQ)$/.test(symbol) ? 'KRW' : 'USD',
+            ts: stamps.length ? stamps[stamps.length - 1] : null,
+            source: 'yahoo-live'
+          };
+        });
+        if (!Object.keys(out).length) throw new Error('받아온 시세가 비어 있어요.');
+        return out;
+      });
+  }
+
+  function mergeLive(live) {
+    var base = state.quotes || { quotes: {} };
+    var quotes = Object.assign({}, base.quotes || {});
+    Object.keys(live).forEach(function (symbol) {
+      var old = quotes[symbol] || {};
+      quotes[symbol] = Object.assign({}, old, live[symbol], {
+        name: old.name,
+        market: old.market
+      });
+    });
+    var now = new Date();
+    state.quotes = {
+      updated: now.toISOString(),
+      updatedKst: '방금 직접 조회',
+      sessions: base.sessions || {},
+      quotes: quotes,
+      live: true
+    };
+    state.quotesAt = Date.now();
+    renderQuotes();
+    renderAlert();
+  }
+
   function loadQuotes(announce) {
-    var btn = $('btn-refresh');
     state.busy.quotes = true;
+    updateQuoteButtons();
     return fetch(QUOTES_URL + '?t=' + Date.now(), { cache: 'no-store' })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
         return res.json();
       })
       .then(function (json) {
-        state.quotes = json;
-        state.quotesAt = Date.now();
+        if (!state.quotes || !state.quotes.live) {
+          state.quotes = json;
+          state.quotesAt = Date.now();
+        }
         renderQuotes();
         renderAlert();
-        if (announce) toast('시세를 새로 불러왔어요 · ' + (json.updatedKst || ''));
+        return refreshLiveQuotes(announce);
       })
       .catch(function (err) {
-        if (announce) toast('시세를 불러오지 못했어요: ' + String(err && err.message || err));
+        return refreshLiveQuotes(announce).then(function (ok) {
+          if (!ok && announce) toast('시세를 불러오지 못했어요: ' + String(err && err.message || err));
+        });
       })
-      .then(function () { state.busy.quotes = false; });
+      .then(function () {
+        state.busy.quotes = false;
+        updateQuoteButtons();
+      });
+  }
+
+  function refreshLiveQuotes(announce) {
+    return fetchLiveQuotes().then(function (live) {
+      mergeLive(live);
+      if (announce) {
+        var now = new Date();
+        toast('시세를 새로 불러왔어요 · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' 기준');
+      }
+      return true;
+    }).catch(function () {
+      if (announce && state.quotes) {
+        var base = state.quotes.updatedKst || '';
+        toast('실시간 조회가 안 돼 quotes.json 기준으로 보여드려요' + (base ? ' · ' + base : ''));
+      }
+      return false;
+    });
+  }
+
+  function updateQuoteButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="quotes-refresh"]'), function (b) {
+      b.textContent = state.busy.quotes ? '불러오는 중…' : '⟳ 시세 새로고침';
+      b.classList.toggle('busy', !!state.busy.quotes);
+    });
   }
 
   /* GitHub Actions를 즉시 실행해 시세를 갱신 (토큰이 있을 때만). */
@@ -416,7 +525,9 @@
       var stamp = $('stamp-' + market);
       if (stamp) {
         var q = state.quotes;
-        stamp.textContent = q && q.updatedKst ? ('시세 ' + q.updatedKst + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '')) : '시세 대기';
+        if (!q) stamp.textContent = '시세 대기';
+        else if (q.live) stamp.textContent = '시세 방금 직접 조회' + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '');
+        else stamp.textContent = '시세 ' + (q.updatedKst || '—') + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '');
       }
     });
   }
@@ -830,16 +941,11 @@
     var actions = el('div', 'quotes-head');
     var refresh = el('button', 'mini-btn' + (state.busy.quotes ? ' busy' : ''), state.busy.quotes ? '불러오는 중…' : '⟳ 시세 새로고침');
     refresh.type = 'button';
-    refresh.addEventListener('click', function () {
-      var prev = state.quotes && state.quotes.updated;
-      loadQuotes(true).then(function () {
-        var cur = state.quotes && state.quotes.updated;
-        if (ghReady() && prev && cur === prev) dispatchQuotes();
-      });
-    });
+    refresh.setAttribute('data-act', 'quotes-refresh');
+    refresh.addEventListener('click', function () { loadQuotes(true); });
     actions.appendChild(refresh);
     if (ghReady()) {
-      var live = el('button', 'mini-btn', '⚡ 즉시 갱신');
+      var live = el('button', 'mini-btn', '⚡ Actions 즉시 갱신');
       live.type = 'button';
       live.addEventListener('click', function () { dispatchQuotes(); });
       actions.appendChild(live);

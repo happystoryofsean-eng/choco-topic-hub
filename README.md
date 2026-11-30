@@ -26,22 +26,21 @@
 | `styles.css` | 라이트/다크 카드 UI, iPhone 안전영역 대응 |
 | `app.js` | 패스코드 복호화, 탭/카드뉴스 렌더링, 날씨·시세·캘린더 새로고침 |
 | `data.enc.json` | 브리핑 데이터(암호문) — 매일 아침 `scripts/build_data.py`로 다시 만든다 |
-| `quotes.json` | 관심종목 시세 — GitHub Actions가 주기적으로 갱신 |
+| `quotes.json` | 관심종목 시세 스냅샷(온라인 실시간 조회가 실패할 때 쓰는 대체 데이터) |
 | `manifest.json`, `sw.js` | PWA 설치·오프라인(네트워크 우선 캐시) |
 | `scripts/build_data.py` | 브리핑 JSON ↔ `data.enc.json` 암호화/복호화/검증 |
 | `scripts/update_quotes.py` | 미장 4 · 국장 11 종목 시세를 받아 `quotes.json` 생성 |
-| `.github/workflows/update-quotes.yml` | 시세 갱신 워크플로우(정규장 시간대 10분 간격 + 수동 실행) |
 
 ## 새로고침은 각각 어떻게 동작하나
 
 | 대상 | 방식 | 확인 |
 | --- | --- | --- |
 | 날씨 | **브라우저가 Open-Meteo를 직접 호출**(CORS 허용). `api.open-meteo.com`(기온·체감·강수·습도) + `air-quality-api.open-meteo.com`(PM10·PM2.5). 위치는 증평읍 36.7853, 127.5815 로 고정 | 카드의 `새로고침` 버튼 |
-| 시세 | 브라우저 → 같은 저장소의 `quotes.json?t=Date.now()`(캐시 우회). 이 파일은 GitHub Actions가 Yahoo Finance(주 경로)·네이버 증권/Nasdaq(대체)으로 갱신 | 각 시장 탭의 `⟳ 시세 새로고침` |
+| 시세 | **브라우저가 실시간 직접 조회**: Yahoo 시세를 `r.jina.ai` 리더(공개 프록시, `Access-Control-Allow-Origin` 허용)를 거쳐 15종목 한 번에 받아옵니다. 실패하면 같은 저장소의 `quotes.json?t=Date.now()`로 대체합니다. 보내는 정보는 종목 티커뿐입니다(개인정보 없음) | 각 시장 탭의 `⟳ 시세 새로고침` |
 | 캘린더 | 기본은 매일 아침 동기화된 암호화 데이터. 설정에 **Google OAuth Client ID**를 넣으면 그때부터 카드의 `캘린더 새로고침`이 브라우저에서 구글 캘린더 API를 직접 읽어 옵니다 | 카드의 버튼 |
 
-- Yahoo Finance·네이버 증권 API는 브라우저 직접 호출이 **CORS로 막혀 있습니다**(실측: `Access-Control-Allow-Origin` 헤더 없음, 네이버는 `Invalid CORS request 403`). 그래서 시세만은 Actions가 만든 정적 파일을 씁니다. 새로고침 시점의 시세는 **최대 10~20분 전 기준**일 수 있고, 카드에 기준시각이 표시됩니다.
-- 설정의 **고급 · 시세 즉시 갱신 요청**에 이 저장소 Actions 쓰기 권한이 있는 토큰을 넣으면, `⚡ 즉시 갱신`이 워크플로우를 바로 실행(`workflow_dispatch`)하고 `quotes.json`이 바뀔 때까지 몇 초 간격으로 확인합니다(보통 20~40초).
+- Yahoo Finance·네이버 증권 API를 **브라우저에서 곧바로** 부르는 것은 CORS로 막혀 있습니다(실측: `Access-Control-Allow-Origin` 헤더 없음, 네이버는 `Invalid CORS request 403`). 그래서 공개 리더 프록시를 한 단계 거칩니다. 프록시가 막히면 정적 `quotes.json` 기준으로 표시되고, 카드 아래에 기준시각이 나옵니다.
+- `quotes.json`은 `python3 scripts/update_quotes.py`로 언제든 갱신할 수 있습니다(아침 브리핑 실행 때 함께 돌리면 됩니다). 같은 일을 GitHub Actions로 자동화하려면 `.github/workflows/update-quotes.yml`을 저장소에 넣으면 되는데, Pickle GitHub 연결(App)에는 `workflows` 권한이 없어 푸시가 거부됩니다. 파일은 `work/update-quotes.yml`에 준비해 두었습니다.
 - **개인 캘린더 비공개 iCal URL을 외부 CORS 프록시에 태우는 방식은 쓰지 않습니다.** 캘린더는 (1) 매일 아침 암호화 데이터 동기화, (2) 사용자가 직접 넣은 OAuth Client ID로 브라우저에서 공식 API 호출 — 이 두 가지만 사용합니다.
 
 ## 매일 아침 브리핑 갱신 (초코용 절차)
@@ -145,6 +144,7 @@ git add data.enc.json && git commit -m "brief: 2026-12-01" && git push
 
 ## 시세 워크플로우 메모
 
-- `update-quotes.yml`은 국장(00:00~06:30 UTC)과 미장(13:00~22:00 UTC) 시간대에 10분 간격으로 돕니다. GitHub 스케줄은 몇 분 늦게 실행될 수 있습니다.
-- 값이 그대로면 커밋하지 않습니다(`--only-if-changed`). 장이 닫혀 있는 시간대에는 커밋이 생기지 않습니다.
-- Yahoo가 429를 주면 자동으로 네이버 증권(국장)·Nasdaq(미장)으로 넘어갑니다.
+- `work/update-quotes.yml`(저장소에는 아직 들어가지 않음)은 국장(00:00~06:30 UTC)과 미장(13:00~22:00 UTC) 시간대에 10분 간격으로 돕니다. 값이 그대로면 커밋하지 않습니다(`--only-if-changed`).
+- 이 파일을 저장소에 넣으려면 GitHub App(Pickle)의 `workflows` 권한이 필요합니다. 사용자가 직접 GitHub 웹에서 파일을 붙여넣어도 됩니다.
+- Yahoo가 429를 주면 스크립트가 자동으로 네이버 증권(국장)·Nasdaq(미장)으로 넘어갑니다.
+- 웹앱은 이 워크플로우 없이도 실시간 조회가 되므로, `quotes.json`은 오프라인·프록시 차단 시의 대체 데이터 역할입니다.

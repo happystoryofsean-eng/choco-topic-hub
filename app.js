@@ -657,19 +657,17 @@
     if (!host) return;
     host.innerHTML = '';
     var wx = state.weather;
-    var head = el('div', 'card-head');
-    var t = el('div', 'card-title', '🌤️ 날씨');
-    head.appendChild(t);
-    var btn = el('button', 'mini-btn' + (state.busy.weather ? ' busy' : ''), state.busy.weather ? '불러오는 중…' : '새로고침');
-    btn.type = 'button';
-    btn.addEventListener('click', function () { loadWeather(true); });
-    head.appendChild(btn);
-    host.appendChild(head);
-
     if (!wx || !wx.current) {
-      host.appendChild(el('div', 'empty-note', state.busy.weather
+      var erow = el('div', 'wx-row');
+      erow.appendChild(el('span', 'wx-emoji', '🌤️'));
+      erow.appendChild(el('div', 'wx-main', state.busy.weather
         ? '날씨를 불러오는 중이에요…'
-        : '날씨를 아직 못 불러왔어요. 새로고침을 눌러 주세요.'));
+        : '날씨를 아직 못 불러왔어요.'));
+      var rbtn = el('button', 'wx-btn', '⟳');
+      rbtn.type = 'button';
+      rbtn.addEventListener('click', function () { loadWeather(true); });
+      erow.appendChild(rbtn);
+      host.appendChild(erow);
       return;
     }
     var c = wx.current;
@@ -678,36 +676,29 @@
     var maxT = d.temperature_2m_max && d.temperature_2m_max[0];
     var minT = d.temperature_2m_min && d.temperature_2m_min[0];
     var pop = d.precipitation_probability_max && d.precipitation_probability_max[0];
-
-    var top = el('div', 'weather-top');
-    top.appendChild(el('div', 'weather-emoji', wm[0]));
-    var box = el('div', '');
-    var now = el('div', 'weather-now', (num(c.temperature_2m) === null ? '—' : Math.round(c.temperature_2m)) + '°');
-    box.appendChild(now);
-    box.appendChild(el('div', 'weather-desc', wm[1] + ' · 체감 ' + (num(c.apparent_temperature) === null ? '—' : Math.round(c.apparent_temperature)) + '°'));
-    box.appendChild(el('div', 'weather-range', '최저 ' + (num(minT) === null ? '—' : Math.round(minT)) + '° / 최고 ' + (num(maxT) === null ? '—' : Math.round(maxT)) + '°'));
-    top.appendChild(box);
-    host.appendChild(top);
-
-    var grid = el('div', 'weather-grid');
-    function cell(k, v, cls) {
-      var cc = el('div', 'weather-cell');
-      cc.appendChild(el('span', 'k', k));
-      var vv = el('span', 'v' + (cls ? ' ' + cls : ''), v);
-      cc.appendChild(vv);
-      return cc;
-    }
     var air = wx.air || {};
-    grid.appendChild(cell('강수확률', num(pop) === null ? '—' : Math.round(pop) + '%'));
-    grid.appendChild(cell('습도', num(c.relative_humidity_2m) === null ? '—' : Math.round(c.relative_humidity_2m) + '%'));
-    grid.appendChild(cell('미세먼지', num(air.pm10) === null ? '—' : Math.round(air.pm10), pmClass(num(air.pm10))));
-    grid.appendChild(cell('초미세먼지', num(air.pm2_5) === null ? '—' : Math.round(air.pm2_5), pmClass(num(air.pm2_5))));
-    host.appendChild(grid);
+    var pm10 = num(air.pm10);
 
-    var foot = el('div', 'weather-foot');
-    foot.appendChild(el('span', '', (wx.place || '') + ' · ' + pmLabel(num(air.pm10)) + ' (PM10 ' + (num(air.pm10) === null ? '—' : Math.round(air.pm10)) + '㎍/㎥)'));
-    foot.appendChild(el('span', '', relTime(wx.fetchedAt) + ' 갱신'));
-    host.appendChild(foot);
+    /* 압축형 한 줄 요약 — 오늘 챙길 것이 먼저 보이도록 */
+    var row = el('div', 'wx-row');
+    row.appendChild(el('span', 'wx-emoji', wm[0]));
+    var main = el('div', 'wx-main');
+    var line1 = el('div', 'wx-temp', (num(c.temperature_2m) === null ? '—' : Math.round(c.temperature_2m)) + '°');
+    line1.appendChild(el('span', 'wx-desc', wm[1] + ' · 체감 ' + (num(c.apparent_temperature) === null ? '—' : Math.round(c.apparent_temperature)) + '°'));
+    line1.appendChild(el('span', 'wx-range', (num(minT) === null ? '—' : Math.round(minT)) + '°/' + (num(maxT) === null ? '—' : Math.round(maxT)) + '°'));
+    main.appendChild(line1);
+    main.appendChild(el('div', 'wx-sub',
+      '강수 ' + (num(pop) === null ? '—' : Math.round(pop) + '%')
+      + ' · 습도 ' + (num(c.relative_humidity_2m) === null ? '—' : Math.round(c.relative_humidity_2m) + '%')
+      + ' · 미세먼지 ' + (pm10 === null ? '—' : Math.round(pm10)) + ' ' + pmLabel(pm10)
+      + ' (' + relTime(wx.fetchedAt) + ')'));
+    row.appendChild(main);
+    var btn2 = el('button', 'wx-btn' + (state.busy.weather ? ' busy' : ''), '⟳');
+    btn2.type = 'button';
+    btn2.title = '날씨 새로고침';
+    btn2.addEventListener('click', function () { loadWeather(true); });
+    row.appendChild(btn2);
+    host.appendChild(row);
   }
 
   /* ── 오늘 탭 ─────────────────────────────────────────────── */
@@ -725,7 +716,7 @@
     host.appendChild(hero);
 
     /* 날씨 */
-    var weatherCard = el('section', 'card');
+    var weatherCard = el('section', 'card wx-card');
     weatherCard.id = 'weather-card';
     host.appendChild(weatherCard);
     renderWeather();

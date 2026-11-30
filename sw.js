@@ -1,6 +1,6 @@
-/* Service worker: network-first for the app shell, offline fallback to cache.
-   Data (encrypted) is network-first too, so a fresh copy wins when online. */
-var CACHE = 'choco-hub-v5';
+/* Service worker: network-first for the app shell, encrypted data and quotes.json,
+   offline fallback to the last cached copy. 외부 API(날씨)는 건드리지 않는다. */
+var CACHE = 'choco-brief-v6';
 var SHELL = [
   './',
   'index.html',
@@ -45,12 +45,12 @@ self.addEventListener('fetch', function (event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin) return; /* 날씨·시세 외부 API는 네트워크 그대로 */
 
   var isDoc = req.mode === 'navigate' || url.pathname.slice(-1) === '/' || url.pathname.indexOf('.html') >= 0;
-  var isData = url.pathname.indexOf('data.enc.json') >= 0;
+  var isVolatile = url.pathname.indexOf('data.enc.json') >= 0 || url.pathname.indexOf('quotes.json') >= 0;
 
-  if (isDoc || isData || url.pathname.indexOf('styles.css') >= 0 || url.pathname.indexOf('app.js') >= 0) {
+  if (isDoc || isVolatile || url.pathname.indexOf('styles.css') >= 0 || url.pathname.indexOf('app.js') >= 0) {
     event.respondWith(
       fetch(req, { cache: 'no-cache' }).then(function (res) {
         return putInCache(req, res);

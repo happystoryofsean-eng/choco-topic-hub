@@ -1,57 +1,150 @@
-# 초코 주제별 허브
+# 초코 아침 브리핑 · 경제 카드뉴스 대시보드
 
-아이폰 홈 화면에 추가해서 쓰는 주제별 정리 웹앱(PWA). 빌드 도구 없이 순수 HTML/CSS/JS로 동작하고, GitHub Pages에 그대로 올릴 수 있습니다.
+매일 아침 브리핑을 아이폰 홈 화면(PWA)에서 보는 개인 대시보드입니다.
+빌드 도구 없이 순수 HTML/CSS/JS로 동작하고 GitHub Pages에 그대로 올라갑니다.
 
-## 구성
+> 기존의 주제별 메모 기능은 노션 `🍫 초코의 노션`으로 옮겼고, 이 저장소는 **아침 브리핑 전용**으로 개편했습니다.
+> 브리핑 내용은 `data.enc.json`(AES-256-GCM) 한 파일에만 담기고, 저장소에는 평문 개인 일정이 남지 않습니다.
+
+## 화면 구성
+
+| 탭 | 내용 |
+| --- | --- |
+| ☀️ 오늘 | 증평 날씨(현재·최저/최고·강수확률·습도·미세먼지/초미세먼지 + 새로고침), 오늘 챙길 것, 구글 캘린더 오늘 일정(+이번 주 예정) |
+| 📈 미장 | 관심 4종목(`SOXL`·`IMVT`·`KORU`·`TQQQ`) 시세 카드 + 시세 새로고침, 밤사이 미 증시 주요 이슈 카드뉴스 |
+| 🇰🇷 국장 | 관심 11종목 시세 카드 + 시세 새로고침, 직전 거래일 지수 요약 |
+| 📰 이슈 | 주요 이슈·경제뉴스 카드뉴스(태그 필터 칩 + 좌우 스와이프/이전·다음) |
+
+- **카드뉴스**: 좌우 스와이프, 이전/다음 버튼, 아래 점 표시와 `n / 전체` 카운터로 한 장씩 넘겨 봅니다.
+- **±5% 알림**: 전일 대비 +5% 이상은 `🔥`, -5% 이하는 `❄️` 배지로 카드가 강조되고, 상단에 "±5% 변동 종목 N개" 배너가 뜹니다. (아이폰 정적 PWA는 앱이 닫힌 상태의 백그라운드 푸시를 받을 수 없어, 앱을 열었을 때의 시각 알림으로만 동작합니다.)
+
+## 파일
 
 | 파일 | 역할 |
 | --- | --- |
-| `index.html` | 화면 골격, iOS 홈 화면 메타태그 |
+| `index.html` | 화면 골격(잠금 화면·탭·설정 시트), iOS 홈 화면 메타태그 |
 | `styles.css` | 라이트/다크 카드 UI, iPhone 안전영역 대응 |
-| `app.js` | 잠금 해제·복호화, 주제/메모 렌더링, AI 연동, GitHub 보관 |
-| `data.enc.json` | 주제 데이터 (AES-GCM 암호문) |
-| `manifest.json`, `sw.js` | PWA 설치·오프라인 |
-| `icon-*.png`, `apple-touch-icon.png` | 아이콘 |
+| `app.js` | 패스코드 복호화, 탭/카드뉴스 렌더링, 날씨·시세·캘린더 새로고침 |
+| `data.enc.json` | 브리핑 데이터(암호문) — 매일 아침 `scripts/build_data.py`로 다시 만든다 |
+| `quotes.json` | 관심종목 시세 — GitHub Actions가 주기적으로 갱신 |
+| `manifest.json`, `sw.js` | PWA 설치·오프라인(네트워크 우선 캐시) |
+| `scripts/build_data.py` | 브리핑 JSON ↔ `data.enc.json` 암호화/복호화/검증 |
+| `scripts/update_quotes.py` | 미장 4 · 국장 11 종목 시세를 받아 `quotes.json` 생성 |
+| `.github/workflows/update-quotes.yml` | 시세 갱신 워크플로우(정규장 시간대 10분 간격 + 수동 실행) |
+
+## 새로고침은 각각 어떻게 동작하나
+
+| 대상 | 방식 | 확인 |
+| --- | --- | --- |
+| 날씨 | **브라우저가 Open-Meteo를 직접 호출**(CORS 허용). `api.open-meteo.com`(기온·체감·강수·습도) + `air-quality-api.open-meteo.com`(PM10·PM2.5). 위치는 증평읍 36.7853, 127.5815 로 고정 | 카드의 `새로고침` 버튼 |
+| 시세 | 브라우저 → 같은 저장소의 `quotes.json?t=Date.now()`(캐시 우회). 이 파일은 GitHub Actions가 Yahoo Finance(주 경로)·네이버 증권/Nasdaq(대체)으로 갱신 | 각 시장 탭의 `⟳ 시세 새로고침` |
+| 캘린더 | 기본은 매일 아침 동기화된 암호화 데이터. 설정에 **Google OAuth Client ID**를 넣으면 그때부터 카드의 `캘린더 새로고침`이 브라우저에서 구글 캘린더 API를 직접 읽어 옵니다 | 카드의 버튼 |
+
+- Yahoo Finance·네이버 증권 API는 브라우저 직접 호출이 **CORS로 막혀 있습니다**(실측: `Access-Control-Allow-Origin` 헤더 없음, 네이버는 `Invalid CORS request 403`). 그래서 시세만은 Actions가 만든 정적 파일을 씁니다. 새로고침 시점의 시세는 **최대 10~20분 전 기준**일 수 있고, 카드에 기준시각이 표시됩니다.
+- 설정의 **고급 · 시세 즉시 갱신 요청**에 이 저장소 Actions 쓰기 권한이 있는 토큰을 넣으면, `⚡ 즉시 갱신`이 워크플로우를 바로 실행(`workflow_dispatch`)하고 `quotes.json`이 바뀔 때까지 몇 초 간격으로 확인합니다(보통 20~40초).
+- **개인 캘린더 비공개 iCal URL을 외부 CORS 프록시에 태우는 방식은 쓰지 않습니다.** 캘린더는 (1) 매일 아침 암호화 데이터 동기화, (2) 사용자가 직접 넣은 OAuth Client ID로 브라우저에서 공식 API 호출 — 이 두 가지만 사용합니다.
+
+## 매일 아침 브리핑 갱신 (초코용 절차)
+
+브리핑을 만드는 쪽(아침 브리핑·모닝콜 실행)은 아래 순서만 지키면 됩니다.
+
+```bash
+# 1) 평문 JSON 작성 (저장소에 커밋 금지 — 작업 폴더 밖 임시 경로에 둔다)
+#    스키마는 아래 "데이터 스키마" 참고
+# 2) 암호화 (패스코드는 인자/환경변수로만 전달, 스크립트에 하드코딩 없음)
+CHOCO_HUB_PASSCODE='<패스코드>' python3 scripts/build_data.py encrypt --in /tmp/brief.json
+# 3) 검증 (방금 만든 파일을 같은 패스코드로 다시 열어 확인함)
+CHOCO_HUB_PASSCODE='<패스코드>' python3 scripts/build_data.py verify --in data.enc.json
+# 4) 반영
+git add data.enc.json && git commit -m "brief: 2026-12-01" && git push
+```
+
+- 패스코드는 `memory/topics/topic-hub/TOPIC.md`에 기록된 값을 씁니다. 스크립트·저장소에는 절대 넣지 않습니다.
+- `sw.js`의 `CACHE` 버전은 앱 껍데기(index/styles/app)를 바꿨을 때만 올리면 됩니다. 데이터·시세는 네트워크 우선이라 버전을 올리지 않아도 새 내용이 뜹니다.
+- 시세는 따로 손대지 않아도 Actions가 갱신합니다. 수동으로 한 번 돌리려면 `python3 scripts/update_quotes.py`.
+
+## 데이터 스키마 (`data.enc.json`의 평문 내용, v3)
+
+```json
+{
+  "v": 3,
+  "updated": "2026-12-01 00:30 (KST)",
+  "headline": { "kicker": "12월 1일 화요일 · 매일 아침 브리핑", "title": "...", "line": "..." },
+  "today": {
+    "keyLine": "오늘의 한 줄",
+    "picks": [
+      { "time": "18:00", "emoji": "🍙", "title": "...", "note": "...", "tag": "중요", "tagClass": "hot" }
+    ],
+    "calendar": {
+      "syncedAt": "2026-12-01 00:30 (KST)",
+      "source": "Google Calendar · 매일 아침 자동 동기화",
+      "note": "오늘은 등록된 일정이 없습니다.",
+      "events": [
+        { "start": "2026-12-01T18:00:00+09:00", "time": "18:00", "allDay": false, "title": "...", "memo": "..." }
+      ],
+      "upcoming": [ { "date": "12/4 (금)", "time": "18:30", "title": "대전 송년회" } ]
+    }
+  },
+  "market": {
+    "asOf": "...", "title": "...", "line": "...", "summary": "...",
+    "indices": [ { "name": "다우", "value": "50,774.94", "pct": 1.18 } ],
+    "news": [ { "tag": "증시", "tone": "up", "date": "11/27 마감", "title": "...", "body": "...", "points": ["..."], "foot": "출처" } ]
+  },
+  "krMarket": { "asOf": "...", "title": "...", "line": "...", "indices": [], "summary": "...", "news": [] },
+  "econ": { "kicker": "...", "title": "...", "line": "...", "asOf": "...", "news": [ /* market.news와 같은 형식 */ ] },
+  "watchlist": {
+    "us": [ { "symbol": "SOXL", "name": "SOXL", "note": "반도체 3배" } ],
+    "kr": [ { "symbol": "005930.KS", "name": "삼성전자", "note": "KOSPI 005930" } ]
+  },
+  "weather": { "lat": 36.7853, "lon": 127.5815, "label": "충북 증평군 증평읍" }
+}
+```
+
+- `tone`: `up`(상승·호재) / `down` / `warn`(주의) / 빈 값(중립) — 카드 태그 색이 바뀝니다.
+- `watchlist`의 `symbol`은 `quotes.json` 키와 같아야 카드에 시세가 붙습니다(국장은 `.KS`/`.KQ` 접미사 포함).
+- `watchlist`가 없으면 `app.js`의 기본 목록(미장 4·국장 11)이 쓰입니다.
+
+## 관심종목과 종목코드
+
+| 시장 | 종목 | 심볼 |
+| --- | --- | --- |
+| 미장 | SOXL(반도체 3배) · IMVT(이뮤노반트) · KORU(한국 3배) · TQQQ(나스닥 3배) | `SOXL` `IMVT` `KORU` `TQQQ` |
+| 국장 | 아이씨에이치 · 한올바이오파마 · 슈어소프트테크 · HL만도 · HK이노엔 · 엠플러스 · 에코프로비엠 · 비에이치 · 테크윙 · SK하이닉스 · 삼성전자 | `368600.KQ` `009420.KS` `298830.KQ` `204320.KS` `195940.KQ` `259630.KQ` `247540.KQ` `090460.KS` `089030.KQ` `000660.KS` `005930.KS` |
+
+> 슈어소프트테크는 `298830.KQ`입니다. `298340`은 "PLUS 국채선물3년" ETF라 다른 종목입니다.
+
+종목을 추가·삭제하려면 `scripts/update_quotes.py`의 `WATCHLIST`와 브리핑 JSON의 `watchlist`를 함께 고치면 됩니다.
+
+## quotes.json 형식
+
+```json
+{
+  "updated": "2026-12-01T00:27:00+09:00",
+  "updatedKst": "12월 1일 00:27",
+  "sessions": { "us": "정규장 중", "kr": "장 개시 전" },
+  "quotes": {
+    "005930.KS": { "price": 191100, "prevClose": 179100, "change": 12000, "pct": 6.7,
+                   "currency": "KRW", "ts": 1796037623, "source": "naver", "name": "삼성전자", "market": "kr" }
+  }
+}
+```
+
+`source`는 `yahoo`(주 경로) · `naver`(국장 대체) · `nasdaq`(미장 대체) 중 하나입니다.
 
 ## 개인정보 보호
 
-- 주제 내용은 **AES-256-GCM**으로 암호화되어 있고, 키는 패스코드에서 **PBKDF2-SHA256(310,000회)** 로 유도합니다. 저장소가 공개여도 패스코드 없이는 내용이 보이지 않습니다.
-- 웹앱은 첫 화면에서 패스코드를 받고, "이 기기에서 기억하기"를 켜면 `localStorage`에 보관해 다음부터 바로 열립니다.
-- AI API 키와 GitHub 토큰은 브라우저 `localStorage`에만 저장되며 저장소에 올라가지 않습니다.
-- GitHub로 보내는 메모는 같은 패스코드 키로 암호화해 `inbox.enc.jsonl` 한 줄로 덧붙입니다. 공개 저장소에 평문이 남지 않습니다.
+- 브리핑 내용은 **AES-256-GCM**, 키는 패스코드에서 **PBKDF2-SHA256 310,000회**로 유도합니다. 저장소가 공개여도 패스코드 없이는 내용이 보이지 않습니다.
+- "이 기기에서 기억하기"를 켜면 패스코드가 그 기기 `localStorage`에만 남습니다.
+- OAuth Client ID·GitHub 토큰도 `localStorage`에만 저장되고 저장소에 올라가지 않습니다. OAuth Client ID는 비밀이 아니지만, 토큰은 이 기기를 쓰는 사람이 볼 수 있으니 공용 기기에서는 넣지 마세요.
+- 브리핑 평문 JSON은 저장소·커밋에 넣지 않습니다. `scripts/build_data.py`는 패스코드를 인자/환경변수로만 받습니다.
 
-## AI 연동
+## 배포
 
-- 주제 화면의 **ChatGPT 앱 / Claude 앱 / Gemini 앱** 버튼을 누르면 그 주제의 요약·할 일·지난 자료·메모(+입력한 질문)가 클립보드에 복사되고, `chatgpt://` `claude://` `googlegemini://` 스킴으로 앱이 열립니다. 앱이 없으면 아래 작은 링크로 웹을 엽니다.
-- API 직접 호출(**AI에게 묻기**)은 설정의 키가 필요해 기본 화면에서 `고급 · API 키로 바로 묻기` 접이식 영역으로 내렸습니다.
-- 키가 없어도 위 앱 버튼만으로 맥락을 그대로 넘겨 쓸 수 있습니다.
-- Anthropic 호출에는 `anthropic-dangerous-direct-browser-access: true` 헤더를 사용합니다. 모델 이름은 설정에서 바꿀 수 있습니다.
+`main` 브랜치 루트가 그대로 GitHub Pages에 올라갑니다(`https://happystoryofsean-eng.github.io/choco-topic-hub/`).
+아이폰은 Safari에서 주소를 연 뒤 **공유 → 홈 화면에 추가**로 전체 화면 앱처럼 씁니다.
 
-## 지난 대화 자료 (아카이브)
+## 시세 워크플로우 메모
 
-- 각 주제에 `archives` 배열을 두고 **📚 지난 대화 자료 · 링크** 섹션에서 접기/펼치기 카드로 보여 줍니다. 제목·날짜·요약·외부 링크·본문(목록·비교표)까지 한 번에 열립니다.
-- 상단 검색창은 주제 항목·아카이브 제목·본문·링크 URL·메모를 함께 검색합니다.
-
-## 배포 (GitHub Pages)
-
-```bash
-# 이 폴더 내용을 저장소 루트에 push
-git init && git add . && git commit -m "choco topic hub"
-git branch -M main
-git remote add origin https://github.com/<owner>/choco-topic-hub.git
-git push -u origin main
-
-# Pages 활성화 (main 브랜치 루트)
-gh api -X POST repos/<owner>/choco-topic-hub/pages \
-  -f 'source[branch]=main' -f 'source[path]=/'
-```
-
-주소는 `https://<owner>.github.io/choco-topic-hub/` 입니다.
-
-## 아이폰 홈 화면 추가
-
-Safari에서 주소를 연 뒤 **공유 → 홈 화면에 추가**. 전체 화면(standalone)으로 열리고, 한 번 열면 오프라인에서도 앱 껍데기와 마지막으로 받은 데이터가 뜹니다.
-
-## 데이터 갱신
-
-`data.enc.json`은 패스코드로 암호화된 파일입니다. 내용을 고치려면 평문 JSON을 준비한 뒤 같은 방식(PBKDF2 310,000회 → AES-GCM)으로 다시 암호화해 교체하고, `sw.js`의 `CACHE` 버전을 올려 주세요.
+- `update-quotes.yml`은 국장(00:00~06:30 UTC)과 미장(13:00~22:00 UTC) 시간대에 10분 간격으로 돕니다. GitHub 스케줄은 몇 분 늦게 실행될 수 있습니다.
+- 값이 그대로면 커밋하지 않습니다(`--only-if-changed`). 장이 닫혀 있는 시간대에는 커밋이 생기지 않습니다.
+- Yahoo가 429를 주면 자동으로 네이버 증권(국장)·Nasdaq(미장)으로 넘어갑니다.

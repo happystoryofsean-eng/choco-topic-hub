@@ -1,7 +1,7 @@
 {
-  "name": "초코 주제별 허브",
-  "short_name": "초코 허브",
-  "description": "주제별로 모아 보고 새 메모를 남기는 개인 허브. 암호화된 데이터는 패스코드로만 열립니다.",
+  "name": "초코 아침 브리핑",
+  "short_name": "초코 브리핑",
+  "description": "매일 아침 브리핑 · 경제 카드뉴스 대시보드. 증평 날씨, 오늘 일정, 미장·국장 관심종목 시세, 경제 이슈 카드뉴스.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -12,13 +12,14 @@
     "browser"
   ],
   "orientation": "portrait",
-  "background_color": "#F5F6FA",
+  "background_color": "#F4F5F9",
   "theme_color": "#5B6BFF",
   "lang": "ko",
   "dir": "ltr",
   "categories": [
-    "productivity",
-    "lifestyle"
+    "news",
+    "finance",
+    "productivity"
   ],
   "icons": [
     {

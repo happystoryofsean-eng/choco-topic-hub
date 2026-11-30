@@ -2,15 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>초코 주제별 허브</title>
+<title>초코 아침 브리핑</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="description" content="주제별로 모아 보고 새 메모를 남기는 개인 허브. 암호화된 데이터는 패스코드로만 열립니다.">
-<meta name="theme-color" content="#5B6BFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#12131A" media="(prefers-color-scheme: dark)">
+<meta name="description" content="매일 아침 브리핑 · 경제 카드뉴스 대시보드. 날씨·일정·미장/국장 시세·경제 이슈를 한 화면에서. 암호화된 데이터는 패스코드로만 열립니다.">
+<meta name="theme-color" content="#F4F5F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0D15" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="초코 허브">
+<meta name="apple-mobile-web-app-title" content="초코 브리핑">
 <meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -22,9 +22,9 @@
 <!-- 잠금 화면 -->
 <section id="lock" class="lock" aria-label="잠금 화면">
   <div class="lock-card">
-    <img class="lock-icon" src="icon-192.png" alt="" width="88" height="88">
-    <h1 class="lock-title">초코 주제별 허브</h1>
-    <p class="lock-sub">패스코드를 입력하면 주제별 내용이 열립니다.</p>
+    <img class="lock-icon" src="icon-192.png" alt="" width="76" height="76">
+    <h1 class="lock-title">초코 아침 브리핑</h1>
+    <p class="lock-sub">패스코드를 입력하면 오늘의 브리핑이 열립니다.</p>
     <form id="lock-form" autocomplete="off">
       <input id="lock-input" class="lock-input" type="password" inputmode="text"
              autocapitalize="off" autocorrect="off" spellcheck="false"
@@ -36,55 +36,42 @@
       <button id="lock-submit" class="btn btn-primary btn-block" type="submit">열기</button>
     </form>
     <p id="lock-msg" class="lock-msg" role="status"></p>
-    <p class="lock-note">패스코드를 잊으셨다면 초코에게 물어보세요. 데이터 파일은 암호화되어 있어 패스코드 없이는 열리지 않습니다.</p>
+    <p class="lock-note">패스코드를 잊으셨다면 초코에게 물어보세요. 브리핑 데이터는 암호화되어 있어 패스코드 없이는 열리지 않습니다.</p>
   </div>
 </section>
 
 <!-- 본문 -->
-<div id="app" class="app" hidden>
+<div id="app" hidden>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-name">주제별 허브</span>
+        <span class="brand-text">
+          <span class="brand-name">초코 아침 브리핑</span>
+          <span class="brand-date" id="brand-date">—</span>
+        </span>
       </div>
       <div class="topbar-actions">
-        <button id="btn-refresh" class="icon-btn" type="button" aria-label="새로고침" title="새로고침">⟳</button>
+        <button id="btn-refresh" class="icon-btn" type="button" aria-label="전체 새로고침" title="전체 새로고침"><span>⟳</span></button>
         <button id="btn-settings" class="icon-btn" type="button" aria-label="설정" title="설정">⚙️</button>
       </div>
     </div>
-    <div class="searchbar">
-      <span class="search-icon" aria-hidden="true">⌕</span>
-      <input id="search" type="search" placeholder="주제·항목·메모 검색" aria-label="검색">
-      <button id="search-clear" class="search-clear" type="button" aria-label="검색 지우기" hidden>✕</button>
-    </div>
-    <nav id="chips" class="chips" aria-label="주제 필터"></nav>
+    <div id="alert-bar" class="alert-bar" hidden></div>
   </header>
 
-  <main id="main" class="main"></main>
+  <main class="main">
+    <section id="panel-today" class="panel on" aria-label="오늘"></section>
+    <section id="panel-us" class="panel" aria-label="미장"></section>
+    <section id="panel-kr" class="panel" aria-label="국장"></section>
+    <section id="panel-news" class="panel" aria-label="경제 이슈"></section>
+  </main>
 
-  <button id="fab" class="fab" type="button" aria-label="새 메모">
-    <span aria-hidden="true">＋</span><span class="fab-text">새 메모</span>
-  </button>
-</div>
-
-<!-- 메모 시트 -->
-<div id="memo-sheet" class="sheet" hidden>
-  <div class="sheet-backdrop" data-close="memo"></div>
-  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="memo-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <h2 id="memo-title" class="sheet-title">새 메모</h2>
-    <label class="field-label" for="memo-topic">주제</label>
-    <div id="memo-topics" class="chip-select"></div>
-    <label class="field-label" for="memo-text">내용</label>
-    <textarea id="memo-text" class="textarea" rows="5" placeholder="생각난 것을 그대로 적어 두세요."></textarea>
-    <div id="memo-status" class="hint" role="status"></div>
-    <div class="sheet-actions">
-      <button id="memo-copy" class="btn" type="button">초코에게 보낼 텍스트 복사</button>
-      <button id="memo-save" class="btn btn-primary" type="button">저장</button>
-    </div>
-    <p class="hint subtle">저장한 메모는 이 기기(브라우저 저장소)에 남습니다. 설정에 GitHub 저장소를 넣으면 암호화해서 함께 보관합니다.</p>
-  </div>
+  <nav class="tabbar" aria-label="탭">
+    <button class="tab on" type="button" data-tab="today"><span class="tab-ico">☀️</span><span>오늘</span></button>
+    <button class="tab" type="button" data-tab="us"><span class="tab-ico">📈</span><span>미장</span></button>
+    <button class="tab" type="button" data-tab="kr"><span class="tab-ico">🇰🇷</span><span>국장</span></button>
+    <button class="tab" type="button" data-tab="news"><span class="tab-ico">📰</span><span>이슈</span></button>
+  </nav>
 </div>
 
 <!-- 설정 시트 -->
@@ -93,63 +80,46 @@
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="sheet-grab" aria-hidden="true"></div>
     <h2 id="settings-title" class="sheet-title">설정</h2>
+    <p class="hint">브리핑 내용은 <code>data.enc.json</code>으로 암호화되어 있고, 매일 아침 새로 만들어집니다. 시세는 <code>quotes.json</code>에서 읽습니다.</p>
 
     <section class="settings-section">
-      <h3 class="settings-h">AI 키 <span class="badge">이 기기에만 저장</span></h3>
-      <p class="hint">키는 브라우저 저장소(localStorage)에만 남고 GitHub에는 올라가지 않습니다. 이 기기를 쓰는 사람은 볼 수 있으니 공용 기기에서는 넣지 마세요.</p>
-
-      <label class="field-label" for="key-gemini">Gemini API Key</label>
-      <input id="key-gemini" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="AIza...">
-
-      <label class="field-label" for="model-gemini">Gemini 모델</label>
-      <input id="model-gemini" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="gemini-4-neon">
-
-      <label class="field-label" for="key-openai">OpenAI (ChatGPT) API Key</label>
-      <input id="key-openai" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
-
-      <label class="field-label" for="model-openai">OpenAI 모델</label>
-      <input id="model-openai" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="gpt-4o-mini">
-
-      <label class="field-label" for="key-anthropic">Claude (Anthropic) API Key</label>
-      <input id="key-anthropic" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
-
-      <label class="field-label" for="model-anthropic">Claude 모델</label>
-      <input id="model-anthropic" class="input" type="text" autocomplete="off" spellcheck="false" placeholder="claude-sonnet-4-5">
+      <h3 class="settings-h">구글 캘린더 직접 새로고침 <span class="badge">선택</span></h3>
+      <p class="hint">비워 두면 매일 아침 자동 동기화된 일정이 그대로 보입니다. Google Cloud에서 OAuth 클라이언트 ID(웹 애플리케이션)를 만들고 승인된 자바스크립트 출처에 <code id="origin-hint">—</code> 를 추가한 뒤, 그 클라이언트 ID를 넣으면 캘린더 카드의 새로고침이 브라우저에서 직접 오늘 일정을 다시 읽어 옵니다.</p>
+      <label class="field-label" for="oauth-client">Google OAuth Client ID</label>
+      <input id="oauth-client" class="input" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="1234567890-abc.apps.googleusercontent.com">
+      <div class="sheet-actions">
+        <button id="oauth-clear" class="btn" type="button">지우기</button>
+      </div>
+      <div id="oauth-status" class="hint" role="status"></div>
     </section>
 
     <section class="settings-section">
-      <h3 class="settings-h">GitHub 저장소 <span class="badge">선택</span></h3>
-      <p class="hint">메모를 암호화해 <code>inbox.enc.jsonl</code>에 덧붙입니다. 저장소가 공개여도 내용은 패스코드 없이 읽히지 않습니다. 토큰은 Fine-grained로 이 저장소의 Contents 쓰기만 주면 됩니다.</p>
-      <label class="field-label" for="gh-owner">소유자(owner)</label>
-      <input id="gh-owner" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github-username">
-      <label class="field-label" for="gh-repo">저장소(repo)</label>
+      <h3 class="settings-h">시세 즉시 갱신 요청 <span class="badge">고급</span></h3>
+      <p class="hint">시세는 GitHub Actions가 10분 간격으로 갱신합니다. 아래에 이 저장소의 <strong>Actions 쓰기 권한</strong>이 있는 토큰을 넣으면, 새로고침 때 갱신 작업을 바로 실행시켜 30초 안팎으로 최신 시세를 받아올 수 있습니다. 토큰은 이 기기 브라우저에만 저장됩니다.</p>
+      <label class="field-label" for="gh-owner">소유자</label>
+      <input id="gh-owner" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="happystoryofsean-eng">
+      <label class="field-label" for="gh-repo">저장소</label>
       <input id="gh-repo" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="choco-topic-hub">
-      <label class="field-label" for="gh-branch">브랜치</label>
-      <input id="gh-branch" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="main">
       <label class="field-label" for="gh-token">액세스 토큰</label>
       <input id="gh-token" class="input" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_...">
-      <label class="switch-row">
-        <input id="gh-auto" type="checkbox">
-        <span>메모를 저장할 때 자동으로 보내기</span>
-      </label>
       <div class="sheet-actions">
-        <button id="gh-test" class="btn" type="button">연결 테스트</button>
+        <button id="gh-test" class="btn" type="button">연결 확인</button>
       </div>
       <div id="gh-status" class="hint" role="status"></div>
     </section>
 
     <section class="settings-section">
       <h3 class="settings-h">데이터</h3>
-      <p class="hint">주제 내용은 <code>data.enc.json</code>으로 암호화되어 있습니다. 새로 고칠 때는 앱을 다시 열거나 새로고침하세요.</p>
+      <p class="hint">어느 탭에서든 위쪽 ⟳ 를 누르면 브리핑·시세·날씨를 함께 새로고침합니다.</p>
       <div class="sheet-actions">
         <button id="btn-lock" class="btn" type="button">지금 잠그기</button>
       </div>
+      <p class="hint subtle" id="settings-updated">—</p>
     </section>
 
     <div class="sheet-actions">
       <button id="settings-close" class="btn btn-primary btn-block" type="button">저장하고 닫기</button>
     </div>
-    <p class="hint subtle">주제별 허브 v2 · <span id="settings-updated">—</span></p>
   </div>
 </div>
 

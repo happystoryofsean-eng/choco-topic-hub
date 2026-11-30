@@ -15,7 +15,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="favicon-32.png" sizes="32x32">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -80,7 +80,7 @@
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="sheet-grab" aria-hidden="true"></div>
     <h2 id="settings-title" class="sheet-title">설정</h2>
-    <p class="hint">브리핑 내용은 <code>data.enc.json</code>으로 암호화되어 있고, 매일 아침 새로 만들어집니다. 시세는 <code>quotes.json</code>에서 읽습니다.</p>
+    <p class="hint">브리핑 내용은 <code>data.enc.json</code>으로 암호화되어 있고, 매일 아침 새로 만들어집니다. 시세는 새로고침할 때마다 브라우저에서 실시간으로 읽고, 안 되면 <code>quotes.json</code> 스냅샷을 씁니다.</p>
 
     <section class="settings-section">
       <h3 class="settings-h">구글 캘린더 직접 새로고침 <span class="badge">선택</span></h3>
@@ -95,7 +95,7 @@
 
     <section class="settings-section">
       <h3 class="settings-h">시세 즉시 갱신 요청 <span class="badge">고급</span></h3>
-      <p class="hint">시세는 GitHub Actions가 10분 간격으로 갱신합니다. 아래에 이 저장소의 <strong>Actions 쓰기 권한</strong>이 있는 토큰을 넣으면, 새로고침 때 갱신 작업을 바로 실행시켜 30초 안팎으로 최신 시세를 받아올 수 있습니다. 토큰은 이 기기 브라우저에만 저장됩니다.</p>
+      <p class="hint">저장소에 시세 갱신 워크플로우를 넣어 쓸 때만 필요한 설정입니다. 이 저장소의 <strong>Actions 쓰기 권한</strong>이 있는 토큰을 넣으면 시장 탭에 <code>⚡ Actions 즉시 갱신</code> 버튼이 생기고, 그 버튼이 갱신 작업을 바로 실행해 <code>quotes.json</code>을 다시 만듭니다. 토큰은 이 기기 브라우저에만 저장됩니다.</p>
       <label class="field-label" for="gh-owner">소유자</label>
       <input id="gh-owner" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="happystoryofsean-eng">
       <label class="field-label" for="gh-repo">저장소</label>
@@ -125,6 +125,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

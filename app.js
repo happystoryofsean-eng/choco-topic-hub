@@ -498,7 +498,7 @@
     var price = el('div', 'q-price');
     price.appendChild(document.createTextNode(fmtPrice(q)));
     var unit = q.currency === 'KRW' ? '원' : (q.currency || '');
-    if (unit) price.appendChild(el('small', '', ' ' + unit));
+    if (unit) price.appendChild(el('small', '', (q.currency === 'KRW' ? '' : ' ') + unit));
     card.appendChild(price);
 
     var delta = el('div', 'q-delta ' + (up ? 'up' : down ? 'down' : 'flat'));
@@ -666,7 +666,9 @@
     host.appendChild(head);
 
     if (!wx || !wx.current) {
-      host.appendChild(el('div', 'empty-note', '날씨를 아직 못 불러왔어요. 새로고침을 눌러 주세요.'));
+      host.appendChild(el('div', 'empty-note', state.busy.weather
+        ? '날씨를 불러오는 중이에요…'
+        : '날씨를 아직 못 불러왔어요. 새로고침을 눌러 주세요.'));
       return;
     }
     var c = wx.current;

@@ -8,6 +8,7 @@
   var QUOTES_URL = 'quotes.json';
   var LS_PIN = 'chocoHub.pin.v3';
   var LS_SETTINGS = 'chocoHub.settings.v3';
+  var LS_ALERTLOG = 'chocoHub.alertlog.v1';
   var WORKFLOW_FILE = 'update-quotes.yml';
 
   /* 브리핑 데이터에 관심종목 목록이 없을 때 쓰는 기본값(이름은 화면 표시용). */
@@ -35,6 +36,7 @@
 
   var DEFAULT_SETTINGS = {
     googleClientId: '',
+    autoQuotes: false,
     github: { owner: 'happystoryofsean-eng', repo: 'choco-topic-hub', token: '' }
   };
 
@@ -235,6 +237,7 @@
     var saved = readJSON(LS_SETTINGS, null) || {};
     state.settings = {
       googleClientId: saved.googleClientId || '',
+      autoQuotes: !!saved.autoQuotes,
       github: Object.assign({}, DEFAULT_SETTINGS.github, saved.github || {})
     };
   }
@@ -363,6 +366,7 @@
       live: true
     };
     state.quotesAt = Date.now();
+    state.liveAtLabel = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
     renderQuotes();
     renderAlert();
   }
@@ -527,10 +531,11 @@
       if (stamp) {
         var q = state.quotes;
         if (!q) stamp.textContent = '시세 대기';
-        else if (q.live) stamp.textContent = '시세 방금 직접 조회' + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '');
+        else if (q.live) stamp.textContent = '실시간 ' + (state.liveAtLabel || '방금') + ' 기준' + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '');
         else stamp.textContent = '시세 ' + (q.updatedKst || '—') + (q.sessions && q.sessions[market] ? ' · ' + q.sessions[market] : '');
       }
     });
+    updateAutoButtons();
   }
 
   /* ── ±5% 알림 배너 ───────────────────────────────────────── */
@@ -551,8 +556,9 @@
 
   function renderAlert() {
     var bar = $('alert-bar');
-    if (!bar) return;
     var list = movers();
+    recordMovers(list);
+    if (!bar) return;
     if (!list.length) {
       bar.hidden = true;
       bar.innerHTML = '';
@@ -583,6 +589,137 @@
     }
     body.appendChild(items);
     bar.appendChild(body);
+  }
+
+  /* ── 1분 자동 갱신 (장중에만) ───────────────────────────────── */
+  var autoTimer = null;
+
+  function kstNow() { return new Date(Date.now() + 9 * 3600 * 1000); }
+
+  function krSessionOpen() {
+    var d = kstNow();
+    var wd = d.getUTCDay();
+    if (wd === 0 || wd === 6) return false;
+    var m = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return m >= 9 * 60 && m <= 15 * 60 + 35;
+  }
+
+  function etMinutes() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(new Date());
+      var o = {};
+      parts.forEach(function (p) { o[p.type] = p.value; });
+      if (o.weekday === 'Sat' || o.weekday === 'Sun') return null;
+      return (parseInt(o.hour, 10) % 24) * 60 + parseInt(o.minute, 10);
+    } catch (e) { return null; }
+  }
+
+  function usSessionOpen() {
+    var m = etMinutes();
+    return m !== null && m >= 9 * 60 + 30 && m <= 16 * 60;
+  }
+
+  function autoMarketOpen() { return krSessionOpen() || usSessionOpen(); }
+
+  function autoLabel() {
+    if (!state.settings.autoQuotes) return '⏱ 1분 자동';
+    return autoMarketOpen() ? '⏱ 자동 켜짐' : '⏱ 자동 · 장 마감';
+  }
+
+  function updateAutoButtons() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-act="quotes-auto"]'), function (b) {
+      b.textContent = autoLabel();
+      b.classList.toggle('on', !!state.settings.autoQuotes);
+    });
+  }
+
+  function tickAuto() {
+    if (!state.settings.autoQuotes || document.hidden || state.busy.quotes) return;
+    updateAutoButtons();
+    if (!autoMarketOpen()) return;
+    if (state.quotesAt && Date.now() - state.quotesAt < 45000) return;
+    refreshLiveQuotes(false);
+  }
+
+  function startAuto() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    if (state.settings.autoQuotes) autoTimer = setInterval(tickAuto, 60000);
+    updateAutoButtons();
+  }
+
+  function toggleAuto() {
+    state.settings.autoQuotes = !state.settings.autoQuotes;
+    persistSettings();
+    startAuto();
+    if (!state.settings.autoQuotes) { toast('자동 갱신을 껐어요.'); return; }
+    if (autoMarketOpen()) {
+      toast('1분마다 자동 갱신해요 · 장중에만 돕니다');
+      refreshLiveQuotes(false);
+    } else {
+      toast('자동 갱신을 켰어요 · 장이 열리면 1분마다 갱신해요');
+    }
+  }
+
+  /* ── 오늘 ±5% 기록 ───────────────────────────────────────── */
+  function logDateKey() { return kstNow().toISOString().slice(0, 10); }
+
+  function loadAlertLog() {
+    var log = readJSON(LS_ALERTLOG, null);
+    if (!log || log.date !== logDateKey() || !Array.isArray(log.entries)) {
+      return { date: logDateKey(), entries: [] };
+    }
+    return log;
+  }
+
+  function recordMovers(list) {
+    if (!list || !list.length) return;
+    var log = loadAlertLog();
+    var byKey = {};
+    log.entries.forEach(function (e) { byKey[e.symbol] = e; });
+    var changed = false;
+    list.forEach(function (x) {
+      var e = byKey[x.symbol];
+      var now = Date.now();
+      if (!e) {
+        log.entries.push({ symbol: x.symbol, name: x.name, market: x.market, pct: x.pct, first: now, last: now });
+        byKey[x.symbol] = log.entries[log.entries.length - 1];
+        changed = true;
+      } else if (Math.abs(x.pct) > Math.abs(e.pct) + 0.001) {
+        e.pct = x.pct;
+        e.name = x.name;
+        e.last = now;
+        changed = true;
+      }
+    });
+    if (!changed) return;
+    log.entries.sort(function (a, b) { return (a.first || 0) - (b.first || 0); });
+    writeJSON(LS_ALERTLOG, log);
+    renderAlertLog();
+  }
+
+  function renderAlertLog() {
+    var log = loadAlertLog();
+    ['us', 'kr'].forEach(function (market) {
+      var host = $('alertlog-' + market);
+      if (!host) return;
+      host.innerHTML = '';
+      var items = log.entries.filter(function (e) { return e.market === market; });
+      if (!items.length) { host.hidden = true; return; }
+      host.hidden = false;
+      host.appendChild(sectionHead('오늘 ±' + ALERT_PCT + '% 기록', items.length + '건 · 넘은 순서'));
+      var list = el('div', 'alertlog-card');
+      items.forEach(function (e) {
+        var row = el('div', 'alertlog-row');
+        var d = new Date(e.first);
+        row.appendChild(el('span', 'alertlog-time', pad2(d.getHours()) + ':' + pad2(d.getMinutes())));
+        row.appendChild(el('span', 'alertlog-name', e.name || e.symbol));
+        row.appendChild(el('span', 'alertlog-pct ' + (e.pct > 0 ? 'up' : 'down'), fmtPct(e.pct)));
+        list.appendChild(row);
+      });
+      host.appendChild(list);
+    });
   }
 
   /* ── 날씨 (Open-Meteo 직접 호출) ─────────────────────────── */
@@ -945,6 +1082,11 @@
     refresh.setAttribute('data-act', 'quotes-refresh');
     refresh.addEventListener('click', function () { loadQuotes(true); });
     actions.appendChild(refresh);
+    var auto = el('button', 'mini-btn' + (state.settings.autoQuotes ? ' on' : ''), autoLabel());
+    auto.type = 'button';
+    auto.setAttribute('data-act', 'quotes-auto');
+    auto.addEventListener('click', toggleAuto);
+    actions.appendChild(auto);
     if (ghReady()) {
       var live = el('button', 'mini-btn', '⚡ Actions 즉시 갱신');
       live.type = 'button';
@@ -956,7 +1098,14 @@
     var quoteGrid = el('div', 'quote-grid');
     quoteGrid.id = 'quotes-' + market;
     host.appendChild(quoteGrid);
+
+    var logHost = el('div', 'alertlog');
+    logHost.id = 'alertlog-' + market;
+    logHost.hidden = true;
+    host.appendChild(logHost);
+
     renderQuotes();
+    renderAlertLog();
 
     var list = movers();
     if (!list.length && state.quotes) {
@@ -1156,6 +1305,7 @@
       persistSettings();
       closeSheet('settings');
       renderToday();
+      startAuto();
       toast('설정을 저장했어요.');
     });
     $('btn-lock').addEventListener('click', lockNow);
@@ -1189,6 +1339,10 @@
   function boot() {
     loadSettings();
     wire();
+    startAuto();
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) tickAuto();
+    });
 
     if (!hasCrypto()) {
       setLockMsg('이 브라우저에서는 암호화 기능을 쓸 수 없어요. https 주소로 열어 주세요.');

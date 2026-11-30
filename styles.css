@@ -246,6 +246,28 @@ button { font: inherit; color: inherit; }
 }
 .mini-btn:active { transform: scale(0.96); }
 .mini-btn.busy { opacity: 0.55; }
+.mini-btn.on { border-color: rgba(47, 111, 237, 0.45); background: var(--down-soft); color: var(--down); }
+
+/* ── 오늘 ±5% 기록 ─────────────────────────────────────── */
+.alertlog { margin: 12px 0 2px; }
+.alertlog-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  padding: 6px 12px;
+  margin-top: 8px;
+}
+.alertlog-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 0; font-size: 12.5px; font-weight: 700;
+}
+.alertlog-row + .alertlog-row { border-top: 1px dashed var(--line); }
+.alertlog-time { flex: none; font-size: 11px; font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.alertlog-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alertlog-pct { flex: none; font-variant-numeric: tabular-nums; }
+.alertlog-pct.up { color: var(--up); }
+.alertlog-pct.down { color: var(--down); }
 
 /* ── 날씨 ───────────────────────────────────────────────── */
 /* 오늘 탭 · 압축형 날씨 한 줄 */

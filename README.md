@@ -81,7 +81,7 @@ git add data.enc.json && git commit -m "brief: 2026-12-01" && git push
       "events": [
         { "start": "2026-12-01T18:00:00+09:00", "time": "18:00", "allDay": false, "title": "...", "memo": "..." }
       ],
-      "upcoming": [ { "date": "12/4 (금)", "time": "18:30", "title": "대전 송년회" } ]
+      "upcoming": [ { "date": "12/4 (금)", "time": "18:30", "title": "저녁 약속" } ]
     }
   },
   "market": {

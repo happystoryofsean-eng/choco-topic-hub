@@ -156,12 +156,12 @@ button { font: inherit; color: inherit; }
 
 /* ── ±5% 알림 배너 ──────────────────────────────────────── */
 .alert-bar {
-  margin: 4px 16px 0;
-  border-radius: 14px;
-  padding: 11px 13px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  display: flex; gap: 9px; align-items: flex-start;
+  margin: 3px 16px 0;
+  border-radius: 11px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  display: flex; gap: 6px; align-items: center;
   border: 1px solid var(--line-strong);
   background: var(--card);
   box-shadow: var(--shadow-sm);
@@ -169,14 +169,19 @@ button { font: inherit; color: inherit; }
 .alert-bar.up { border-color: rgba(232, 56, 79, 0.4); background: var(--up-soft); }
 .alert-bar.down { border-color: rgba(47, 111, 237, 0.4); background: var(--down-soft); }
 .alert-bar.mixed { border-color: rgba(255, 176, 32, 0.5); background: var(--warn-soft); }
-.alert-bar .alert-icon { font-size: 15px; line-height: 1.2; }
-.alert-bar .alert-body { flex: 1; min-width: 0; }
-.alert-bar strong { font-weight: 800; }
-.alert-bar .alert-items { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.alert-bar .alert-icon { font-size: 13px; line-height: 1.1; flex: none; }
+.alert-bar .alert-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; }
+.alert-bar strong { font-weight: 800; font-size: 11px; color: var(--text-2); white-space: nowrap; flex: none; }
+.alert-bar .alert-items {
+  display: flex; flex-wrap: nowrap; gap: 4px; margin: 0;
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.alert-bar .alert-items::-webkit-scrollbar { display: none; }
 .alert-chip {
-  display: inline-flex; align-items: center; gap: 3px;
-  padding: 2px 7px; border-radius: 999px;
-  font-size: 11.5px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 3px; flex: none;
+  padding: 1px 6px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
   background: var(--card);
   border: 1px solid var(--line-strong);
 }

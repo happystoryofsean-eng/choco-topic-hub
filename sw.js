@@ -1,11 +1,11 @@
 /* Service worker: network-first for the app shell, encrypted data and quotes.json,
    offline fallback to the last cached copy. 외부 API(날씨)는 건드리지 않는다. */
-var CACHE = 'choco-brief-v13';
+var CACHE = 'choco-brief-v14';
 var SHELL = [
   './',
   'index.html',
-  'styles.css?v=10',
-  'app.js?v=10',
+  'styles.css?v=11',
+  'app.js?v=11',
   'manifest.json',
   'icon-192.png',
   'icon-512.png',

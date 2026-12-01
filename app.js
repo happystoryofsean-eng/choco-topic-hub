@@ -292,14 +292,12 @@
   }
 
   /* ── 시세 ──────────────────────────────────────────────────── */
-  /* 실시간 직접 조회: 공개 시세(Yahoo)를 r.jina.ai 리더(ACAO 허용)를 거쳐 한 번에 받아온다.
-     브라우저가 Yahoo를 직접 부르면 CORS로 막히기 때문에, 실패하면 quotes.json(정적 파일)으로 넘어간다.
-     보내는 정보는 종목 티커뿐이다(개인정보 없음). */
+  /* 실시간 직접 조회:
+     - 미장(US): 공개 시세(Yahoo)를 r.jina.ai 리더(ACAO 허용)를 거쳐 받아온다.
+     - 국장(KR): Yahoo spark는 장중 한국 종목이 지연/고정되는 경우가 있어 네이버 실시간 API를 r.jina.ai로 직접 조회한다.
+     보내는 정보는 종목 티커/코드뿐이다(개인정보 없음). */
   var LIVE_PROXY = 'https://r.jina.ai/https://query1.finance.yahoo.com/v8/finance/spark';
-
-  function allSymbols() {
-    return watchlist('us').concat(watchlist('kr')).map(function (x) { return x.symbol; });
-  }
+  var NAVER_LIVE_PROXY = 'https://r.jina.ai/http://polling.finance.naver.com/api/realtime';
 
   function parseSparkText(text) {
     var marker = 'Markdown Content:';
@@ -311,8 +309,10 @@
     return JSON.parse(body.slice(start));
   }
 
-  function fetchLiveQuotes() {
-    var url = LIVE_PROXY + '?symbols=' + allSymbols().join(',') + '&range=1d&interval=1d';
+  function fetchYahooUsQuotes() {
+    var usSymbols = watchlist('us').map(function (x) { return x.symbol; });
+    if (!usSymbols.length) return Promise.resolve({});
+    var url = LIVE_PROXY + '?symbols=' + usSymbols.join(',') + '&range=1d&interval=1d&_t=' + Date.now();
     return fetch(url, { cache: 'no-store' })
       .then(function (res) {
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -337,14 +337,73 @@
             prevClose: prev,
             change: change,
             pct: pct,
-            currency: /\.(KS|KQ)$/.test(symbol) ? 'KRW' : 'USD',
+            currency: 'USD',
             ts: stamps.length ? stamps[stamps.length - 1] : null,
             source: 'yahoo-live'
           };
         });
-        if (!Object.keys(out).length) throw new Error('받아온 시세가 비어 있어요.');
         return out;
       });
+  }
+
+  function fetchNaverKrQuotes() {
+    var krList = watchlist('kr');
+    if (!krList.length) return Promise.resolve({});
+    var codeToSymbol = {};
+    var codes = krList.map(function (x) {
+      var code = String(x.symbol || '').split('.')[0];
+      codeToSymbol[code] = x.symbol;
+      return code;
+    }).filter(Boolean);
+    var url = NAVER_LIVE_PROXY + '?query=SERVICE_ITEM:' + codes.join(',') + '&_t=' + Date.now();
+    return fetch(url, { cache: 'no-store' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (text) {
+        var payload = parseSparkText(text);
+        if (payload.resultCode !== 'success') throw new Error('네이버 시세 오류');
+        var out = {};
+        var areas = (payload.result && payload.result.areas) || [];
+        areas.forEach(function (area) {
+          (area.datas || []).forEach(function (row) {
+            var symbol = codeToSymbol[row.cd];
+            if (!symbol) return;
+            var price = num(row.nv);
+            if (price === null) return;
+            var prev = num(row.pcv);
+            if (prev === null) prev = num(row.sv);
+            var rf = String(row.rf || '');
+            var sign = (rf === '4' || rf === '5') ? -1 : (rf === '3' ? 0 : 1);
+            var cv = num(row.cv);
+            var cr = num(row.cr);
+            var change = cv !== null ? sign * Math.abs(cv) : (prev ? price - prev : null);
+            var pct = cr !== null ? sign * Math.abs(cr) : (prev ? (price - prev) / prev * 100 : null);
+            out[symbol] = {
+              price: price,
+              prevClose: prev,
+              change: change,
+              pct: pct,
+              currency: 'KRW',
+              ts: Math.floor(Date.now() / 1000),
+              source: 'naver-live'
+            };
+          });
+        });
+        return out;
+      });
+  }
+
+  function fetchLiveQuotes() {
+    return Promise.all([
+      fetchNaverKrQuotes().catch(function () { return {}; }),
+      fetchYahooUsQuotes().catch(function () { return {}; })
+    ]).then(function (results) {
+      var out = Object.assign({}, results[0], results[1]);
+      if (!Object.keys(out).length) throw new Error('받아온 시세가 비어 있어요.');
+      return out;
+    });
   }
 
   function mergeLive(live) {
